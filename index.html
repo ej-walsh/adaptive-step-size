@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Adaptive step size: a spacecraft on a stretched orbit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Public+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#eef2f6;--panel:#fff;--ink:#14202e;--muted:#52627a;--line:#cfd8e3;--orbit:#b9c6d6;--big:#2a6f97;--small:#d1495b;--body:#14202e;--accent:#2a6f97;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1420;--panel:#122033;--ink:#e6edf5;--muted:#93a4ba;--line:#26384f;--orbit:#2f4562;--big:#5fb0e0;--small:#ff7a6b;--body:#f2c14e;--accent:#5fb0e0;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1420;--panel:#122033;--ink:#e6edf5;--muted:#93a4ba;--line:#26384f;--orbit:#2f4562;--big:#5fb0e0;--small:#ff7a6b;--body:#f2c14e;--accent:#5fb0e0;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1000px;margin:0 auto;padding:28px 18px 48px}
+h1{font:600 clamp(28px,5vw,44px)/1.1 "Newsreader",Georgia,"Times New Roman",serif;margin:0 0 12px;letter-spacing:-.01em;max-width:18em}
+h2{font:600 22px/1.2 "Newsreader",Georgia,serif;margin:36px 0 8px}
+p{max-width:68ch;margin:0 0 12px}
+a{color:var(--accent)}
+.lede{font-size:17px;color:var(--muted)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.controls{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:end;margin:18px 0 12px}
+.controls label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)}
+.controls output{color:var(--ink);font-weight:600}
+select,input[type=range],button{font:inherit}
+select,button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=range]{accent-color:var(--accent);width:220px;max-width:100%}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.panel h3{font:600 15px/1.3 "Public Sans",sans-serif;margin:0 0 2px}
+.panel .cap{font-size:13px;color:var(--muted);margin:0 0 8px}
+canvas{width:100%;display:block}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:14px}
+.stat{border-left:3px solid var(--line);padding:2px 10px}
+.stat b{display:block;font-size:22px;font-weight:600}
+.stat span{font-size:13px;color:var(--muted)}
+.note{font-size:14px;color:var(--small);min-height:1.4em;margin:8px 0 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Adaptive step size: solving a stretched orbit</h1>
+<p class="lede">This page solves the motion of a spacecraft around the Earth (a <a href="https://en.wikipedia.org/wiki/Kepler_orbit">Kepler orbit</a>) with an <a href="https://en.wikipedia.org/wiki/Numerical_methods_for_ordinary_differential_equations">ODE solver</a>. Position (x, y) and velocity (v<sub>x</sub>, v<sub>y</sub>) satisfy</p>
+<p class="lede" style="text-align:center">x′ = v<sub>x</sub>, &nbsp; y′ = v<sub>y</sub>, &nbsp; v<sub>x</sub>′ = −x/r³, &nbsp; v<sub>y</sub>′ = −y/r³, &nbsp; r = √(x² + y²),</p>
+<p class="lede">in units where the Earth’s gravitational parameter is 1. The orbit is very eccentric (e = 0.9). It starts at its farthest point, (1.9, 0) with speed 0.229, and is solved over one full period, 0 ≤ t ≤ 2π, passing within 0.1 of the Earth.</p>
+<p>The solution changes quickly near the closest approach and slowly far away, so the local error is large at the closest approach and tiny elsewhere. Adaptive stepping spends effort only where the solution demands it.</p>
+
+<div class="controls panel">
+  <label>Method
+    <select id="mode">
+      <option value="adaptive">Adaptive RKF45</option>
+      <option value="rkf">Fixed step RKF45</option>
+      <option value="euler">Fixed step Euler</option>
+    </select>
+  </label>
+  <label id="tolBox">Tolerance τ: <output id="tolOut"></output>
+    <input id="tol" type="range" min="-9" max="-2" step="0.5" value="-5">
+  </label>
+  <label id="nBox">Number of steps: <output id="nOut"></output>
+    <input id="n" type="range" min="20" max="1500" step="10" value="200">
+  </label>
+  <button id="match" type="button">Use the adaptive step count</button>
+</div>
+
+<div class="grid">
+  <div class="panel">
+    <h3>The orbit, one full period</h3>
+    <p class="cap">Dots are the computed steps, coloured by step size (blue = large, red = small). The grey curve is the exact orbit.</p>
+    <canvas id="orbit"></canvas>
+  </div>
+  <div class="panel">
+    <h3>Step size against time</h3>
+    <p class="cap">Solid line: step size h. Dotted line: distance from the Earth, scaled to fit.</p>
+    <canvas id="hplot"></canvas>
+  </div>
+</div>
+<p class="note" id="note"></p>
+<div class="stats panel" id="stats"></div>
+
+<h2>What is going on</h2>
+<p>Fixed steps would be fine for a gentle orbit, but this one is very eccentric. A fixed step must be small enough for the closest approach and is then used everywhere, including the long, quiet stretch far from the Earth.</p>
+<p>The adaptive method here is <a href="https://en.wikipedia.org/wiki/Runge%E2%80%93Kutta%E2%80%93Fehlberg_method">Runge–Kutta–Fehlberg</a>. Each step computes a 4th-order and a 5th-order result from the same stage values; their difference estimates the local error. The next step is then h<sub>new</sub> = 0.9 h (τ / error)<sup>1/5</sup>, and any step whose error exceeds τ is rejected and repeated with a smaller h. Try a tighter tolerance and watch the step size shrink at the closest approach first.</p>
+<p>Try the fixed methods too. Press “Use the adaptive step count” to give a fixed method the same number of steps, and compare the final position error. Euler’s method is first order, so it needs far more steps, and with too few it spirals away from the orbit altogether.</p>
+<p>The same idea appears in the <a href="https://en.wikipedia.org/wiki/Three-body_problem">three-body problem</a> for a spacecraft between Earth and Moon: large steps when it is far from both, small steps near a close encounter. <a href="https://en.wikipedia.org/wiki/Romberg's_method">Romberg’s method</a> is another integration method that adapts to the problem. Adaptive step sizes also help keep a method stable, which is the topic of next week.</p>
+</main>
+<script>
+const E=0.9, R0=1+E, T=2*Math.PI;
+const f=s=>{const r=Math.hypot(s[0],s[1]),r3=r*r*r;return[s[2],s[3],-s[0]/r3,-s[1]/r3]};
+const A=[[],[1/4],[3/32,9/32],[1932/2197,-7200/2197,7296/2197],[439/216,-8,3680/513,-845/4104],[-8/27,2,-3544/2565,1859/4104,-11/40]];
+const B5=[16/135,0,6656/12825,28561/56430,-9/50,2/55],B4=[25/216,0,1408/2565,2197/4104,-1/5,0];
+function rk(s,h){const k=[];for(let i=0;i<6;i++){const z=s.slice();for(let j=0;j<i;j++)for(let c=0;c<4;c++)z[c]+=h*A[i][j]*k[j][c];k.push(f(z))}
+ const a=s.slice(),b=s.slice();for(let i=0;i<6;i++)for(let c=0;c<4;c++){a[c]+=h*B4[i]*k[i][c];b[c]+=h*B5[i]*k[i][c]}return[a,b]}
+function run(mode,tol,n){
+ let s=[R0,0,0,Math.sqrt(2/R0-1)],t=0,rej=0,diverged=false;const pts=[{t:0,x:s[0],y:s[1],h:0}];
+ if(mode==='adaptive'){let h=0.05,g=0;
+  while(t<T-1e-12&&g++<100000){h=Math.min(h,T-t);const[a,b]=rk(s,h);let err=0;for(let c=0;c<4;c++)err=Math.max(err,Math.abs(b[c]-a[c]));
+   const hn=0.9*h*Math.pow(tol/Math.max(err,1e-300),0.2);
+   if(err>tol){rej++;h=Math.max(hn,1e-7);continue}
+   t+=h;s=b;pts.push({t,x:s[0],y:s[1],h});h=Math.min(hn,5*h)}
+ }else{const h=T/n;
+  for(let i=0;i<n;i++){
+   if(mode==='euler'){const d=f(s);s=s.map((v,c)=>v+h*d[c])}else s=rk(s,h)[1];
+   t+=h;if(!isFinite(s[0])||Math.hypot(s[0],s[1])>50){diverged=true;break}
+   pts.push({t,x:s[0],y:s[1],h})}}
+ const err=diverged?NaN:Math.hypot(s[0]-R0,s[1]);
+ return{pts,rej,err,diverged,steps:pts.length-1}}
+const $=id=>document.getElementById(id),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const rgb=h=>{h=h.replace('#','');return[0,2,4].map(i=>parseInt(h.substr(i,2),16))};
+const fmt=x=>x===0?'0':x.toExponential(1).replace('e-','×10⁻').replace('e+','×10');
+function setup(c){const dpr=window.devicePixelRatio||1,w=c.clientWidth,h=Math.round(w*(c===$('orbit')?0.78:0.78));
+ c.width=w*dpr;c.height=h*dpr;c.style.height=h+'px';const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);return[g,w,h]}
+function draw(){
+ const mode=$('mode').value,tol=Math.pow(10,+$('tol').value),n=+$('n').value;
+ $('tolOut').textContent=fmt(tol);$('nOut').textContent=n;
+ $('tolBox').style.display=mode==='adaptive'?'':'none';$('nBox').style.display=mode==='adaptive'?'none':'';$('match').style.display=mode==='adaptive'?'none':'';
+ const r=run(mode,tol,n),pts=r.pts;
+ const hs=pts.slice(1).map(p=>p.h),hmin=Math.min(...hs),hmax=Math.max(...hs);
+ const cBig=rgb(css('--big')),cSm=rgb(css('--small'));
+ const col=h=>{const u=hmax>hmin*1.0001?Math.log(h/hmin)/Math.log(hmax/hmin):1;return`rgb(${cBig.map((v,i)=>Math.round(cSm[i]+(v-cSm[i])*u)).join(',')})`};
+ // orbit
+ let[g,w,H]=setup($('orbit'));const sc=Math.min(w/2.9,H/1.9),ox=w*0.5-0.7*sc*1.0-0.1*sc+0.0,oy=H/2;
+ const X=x=>w/2+(x-0.7)*sc,Y=y=>oy-y*sc;
+ g.strokeStyle=css('--orbit');g.lineWidth=1.5;g.beginPath();for(let i=0;i<=200;i++){const a=i/200*2*Math.PI;const x=0.9+Math.cos(a),y=Math.sqrt(1-E*E)*Math.sin(a);i?g.lineTo(X(x),Y(y)):g.moveTo(X(x),Y(y))}g.stroke();
+ g.save();g.beginPath();g.rect(0,0,w,H);g.clip();
+ g.strokeStyle=css('--muted');g.globalAlpha=.5;g.lineWidth=1;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(X(p.x),Y(p.y)):g.moveTo(X(p.x),Y(p.y)));g.stroke();g.globalAlpha=1;
+ pts.forEach((p,i)=>{g.fillStyle=i?col(p.h):css('--ink');g.beginPath();g.arc(X(p.x),Y(p.y),i?2.6:3.5,0,7);g.fill()});g.restore();
+ g.fillStyle=css('--body');g.beginPath();g.arc(X(0),Y(0),6,0,7);g.fill();
+ g.fillStyle=css('--muted');g.font='12px "Public Sans",sans-serif';g.fillText('Earth',X(0)-14,Y(0)+20);g.fillText('start',X(R0)-26,Y(0)-10);
+ // step plot
+ let[q,pw,ph]=setup($('hplot'));const L=46,Bm=28,Tp=10,Rt=10,top=hmax*1.15||1;
+ const px=t=>L+t/T*(pw-L-Rt),py=v=>ph-Bm-v/top*(ph-Bm-Tp);
+ q.strokeStyle=css('--line');q.fillStyle=css('--muted');q.font='12px "Public Sans",sans-serif';q.lineWidth=1;
+ q.beginPath();q.moveTo(L,Tp);q.lineTo(L,ph-Bm);q.lineTo(pw-Rt,ph-Bm);q.stroke();
+ [0,0.5,1].forEach(u=>{const v=top*u;q.fillText(v.toFixed(3),4,py(v)+4)});
+ [0,1,2,3,4,5,6].forEach(v=>q.fillText(v,px(v)-3,ph-10));q.fillText('time',pw-34,ph-10);
+ q.setLineDash([4,4]);q.beginPath();q.moveTo(px(Math.PI),Tp);q.lineTo(px(Math.PI),ph-Bm);q.stroke();q.setLineDash([]);
+ q.fillText('closest approach',px(Math.PI)+6,Tp+12);
+ const rr=pts.map(p=>Math.hypot(p.x,p.y)),rmax=Math.max(...rr.filter(isFinite),1);
+ q.strokeStyle=css('--muted');q.setLineDash([2,3]);q.beginPath();pts.forEach((p,i)=>{const yy=py(rr[i]/rmax*hmax);i?q.lineTo(px(p.t),yy):q.moveTo(px(p.t),yy)});q.stroke();q.setLineDash([]);
+ q.lineWidth=2;q.beginPath();pts.slice(1).forEach((p,i)=>{i?q.lineTo(px(p.t),py(p.h)):q.moveTo(px(p.t),py(p.h))});q.strokeStyle=css('--accent');q.stroke();
+ pts.slice(1).forEach(p=>{q.fillStyle=col(p.h);q.beginPath();q.arc(px(p.t),py(p.h),2.4,0,7);q.fill()});
+ // stats
+ const st=[[r.steps,'steps taken'],[mode==='adaptive'?r.rej:'–','steps rejected'],[fmt(hmin),'smallest step'],[fmt(hmax),'largest step'],[r.diverged?'orbit lost':fmt(r.err),'error in final position']];
+ $('stats').innerHTML=st.map(a=>`<div class="stat"><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
+ $('note').textContent=r.diverged?'The numerical orbit has spiralled away from the Earth. This step is too large for this method.':
+  mode==='adaptive'?`The largest step is ${(hmax/hmin).toFixed(0)} times the smallest, with the smallest at the closest approach.`:'';
+}
+$('match').onclick=()=>{$('n').value=Math.min(1500,Math.max(20,run('adaptive',Math.pow(10,+$('tol').value),0).steps));draw()};
+['mode','tol','n'].forEach(i=>$(i).addEventListener('input',draw));
+window.addEventListener('resize',draw);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
+draw();
+</script>
+</body>
+</html>
