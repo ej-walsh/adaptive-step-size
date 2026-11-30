@@ -110,7 +110,8 @@ function run(mode,tol,n){
  return{pts,rej,err,diverged,steps:pts.length-1}}
 const $=id=>document.getElementById(id),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const rgb=h=>{h=h.replace('#','');return[0,2,4].map(i=>parseInt(h.substr(i,2),16))};
-const fmt=x=>x===0?'0':x.toExponential(1).replace('e-','×10⁻').replace('e+','×10');
+const sup=s=>s.replace(/[0-9-]/g,c=>'⁰¹²³⁴⁵⁶⁷⁸⁹⁻'['0123456789-'.indexOf(c)]);
+const fmt=x=>{if(x===0)return'0';const[m,e]=x.toExponential(1).split('e'),k=+e;return(k>=-2&&k<=2)?String(+x.toPrecision(2)):m+'×10'+sup(String(k))};
 function setup(c){const dpr=window.devicePixelRatio||1,w=c.clientWidth,h=Math.round(w*(c===$('orbit')?0.78:0.78));
  c.width=w*dpr;c.height=h*dpr;c.style.height=h+'px';const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);return[g,w,h]}
 function draw(){
