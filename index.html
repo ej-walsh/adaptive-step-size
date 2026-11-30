@@ -57,7 +57,7 @@ canvas{width:100%;display:block}
       <option value="euler">Fixed step Euler</option>
     </select>
   </label>
-  <label id="tolBox">Tolerance τ: <output id="tolOut"></output>
+  <label id="tolBox">Tolerance τ: <output id="tolOut"></output> <span id="tolHint" style="font-size:12px"></span>
     <input id="tol" type="range" min="-9" max="-2" step="0.5" value="-5">
   </label>
   <label id="nBox">Number of steps: <output id="nOut"></output>
@@ -117,7 +117,7 @@ function setup(c){const dpr=window.devicePixelRatio||1,w=c.clientWidth,h=Math.ro
 function draw(){
  const mode=$('mode').value,tol=Math.pow(10,+$('tol').value),n=+$('n').value;
  $('tolOut').textContent=fmt(tol);$('nOut').textContent=n;
- $('tolBox').style.display=mode==='adaptive'?'':'none';$('nBox').style.display=mode==='adaptive'?'none':'';$('match').style.display=mode==='adaptive'?'none':'';
+ $('tolHint').textContent=mode==='adaptive'?'':'(only used by the button below)';$('nBox').style.display=mode==='adaptive'?'none':'';$('match').style.display=mode==='adaptive'?'none':'';
  const r=run(mode,tol,n),pts=r.pts;
  const hs=pts.slice(1).map(p=>p.h),hmin=Math.min(...hs),hmax=Math.max(...hs);
  const cBig=rgb(css('--big')),cSm=rgb(css('--small'));
